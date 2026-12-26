@@ -1,0 +1,30 @@
+const express = require("express"), mongoose = require("mongoose");
+const app = express();
+app.use(express.json(), express.static("public"));
+
+const Order = mongoose.model("Order", new mongoose.Schema({
+  name: { type: String, required: true }, phone: { type: String, required: true },
+  items: [{ name: String, qty: Number, price: Number }], total: Number
+}, { timestamps: true }));
+
+const sweets = [
+  { id: 1, name: "Kaju Katli", price: 250 }, { id: 2, name: "Gulab Jamun", price: 120 },
+  { id: 3, name: "Rasgulla", price: 110 }, { id: 4, name: "Motichoor Ladoo", price: 140 }];
+
+app.get("/api/sweets", (req, res) => res.json(sweets));
+app.post("/api/orders", async (req, res) => {
+  try {
+    const { name, phone, cart = {} } = req.body;
+    // prices come from the server, never from the browser
+    const items = sweets.filter(s => Number.isInteger(cart[s.id]) && cart[s.id] > 0)
+      .map(s => ({ name: s.name, price: s.price, qty: cart[s.id] }));
+    if (!items.length) return res.status(400).json({ error: "Cart is empty" });
+    const total = items.reduce((t, i) => t + i.price * i.qty, 0);
+    const order = await Order.create({ name, phone, items, total });
+    res.status(201).json({ id: order.id, total });
+  } catch { res.status(400).json({ error: "Could not place order" }); }
+});
+
+mongoose.connect(process.env.MONGO_URL || "mongodb://127.0.0.1:27017/happydelights")
+  .then(() => app.listen(3000, () => console.log("http://localhost:3000")))
+  .catch(e => { console.error(e.message); process.exit(1); });
